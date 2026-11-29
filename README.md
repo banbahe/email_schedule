@@ -1,7 +1,11 @@
-# email_schedule
-Email schedule
+# Scheduled Emailer 
 
+Es un script/servicio desarrollado en Node.js cuyo propósito es el envío automático y programado de correos electrónicos en formato HTML.
 
-### Prerequisites
+En su configuración actual, el servicio está orientado al envío de correos de seguimiento y recordatorio sobre pagos y conceptos pendientes. Cada correo incluye:
 
-Don't copy my code this personal use 
+    - Un saludo personalizado: "Estimado *".
+
+    - El asunto .
+
+    - Contexto en formato HTML enriquecido para su correcta visualización en clientes de correo.
