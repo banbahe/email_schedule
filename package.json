@@ -1,15 +1,16 @@
 {
   "name": "email_schedule",
   "version": "1.0.0",
-  "description": "email schedule ",
+  "description": "Scheduled automated email sender using lightweight hexagonal architecture",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node index.js",
+    "test": "node --test \"test/**/*.test.js\""
   },
   "author": "eban blanquel",
   "license": "ISC",
   "dependencies": {
-    "nodemailer": "^3.1.4",
-    "nodemailer-smtp-transport": "^2.7.2"
+    "node-schedule": "^1.2.0",
+    "nodemailer": "^3.1.4"
   }
 }

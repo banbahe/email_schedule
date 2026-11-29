@@ -1,110 +1,72 @@
+const path = require('node:path');
+const { loadEnvFile, loadConfig } = require('./src/infrastructure/config/envConfig');
+const { NodemailerEmailSender } = require('./src/infrastructure/email/NodemailerEmailSender');
+const { FileTemplateProvider } = require('./src/infrastructure/templates/FileTemplateProvider');
+const { NodeScheduleAdapter } = require('./src/infrastructure/scheduler/NodeScheduleAdapter');
+const { SafeLogger } = require('./src/infrastructure/logging/SafeLogger');
+const { SendScheduledEmailUseCase } = require('./src/application/SendScheduledEmailUseCase');
+const { StartEmailSchedulerUseCase } = require('./src/application/StartEmailSchedulerUseCase');
+
 /**
- * Created by lucy on 02/03/2017.
+ * Composition root: loads configuration, wires hardened adapters to use cases, and starts scheduler.
+ * @param {object} [options]
+ * @param {string} [options.envPath]
+ * @param {string} [options.templatesDir]
+ * @param {Record<string, string | undefined>} [options.env]
+ * @param {SafeLogger} [options.logger]
  */
+function bootstrap({
+  envPath = path.resolve(__dirname, '.env'),
+  templatesDir = path.resolve(__dirname, 'templates'),
+  env = process.env,
+  logger = new SafeLogger()
+} = {}) {
+  loadEnvFile(envPath, env, logger);
+  const config = loadConfig(env);
 
-var schedule = require('node-schedule');
+  const emailSender = new NodemailerEmailSender();
+  const templateProvider = new FileTemplateProvider({
+    templatesDir,
+    subjects: config.subjects
+  });
+  const scheduler = new NodeScheduleAdapter();
 
-var test = require('./Controllers/EmailControllers');
+  const sendEmailUseCase = new SendScheduledEmailUseCase({
+    emailSender,
+    templateProvider,
+    smtpAccounts: config.smtpAccounts,
+    recipient: config.recipient,
+    minIntervalMs: config.minIntervalMs,
+    logger
+  });
 
+  const startSchedulerUseCase = new StartEmailSchedulerUseCase({
+    scheduler,
+    rules: config.scheduleRules,
+    sendEmailUseCase,
+    logger
+  });
 
+  return startSchedulerUseCase.execute();
+}
 
-var rule0 = new schedule.RecurrenceRule();
-rule0.dayOfWeek = [0, new schedule.Range(0,4)];
-rule0.hour =07;
-rule0.minute = 59;
+if (require.main === module) {
+  const logger = new SafeLogger();
+  const jobs = bootstrap({ logger });
 
-var rule1 = new schedule.RecurrenceRule();
-rule1.dayOfWeek = [0, new schedule.Range(0,4)];
-rule1.hour =13;
-rule1.minute = 59;
+  const shutdown = (signal) => {
+    logger.info(`Received ${signal}; shutting down scheduled jobs`);
+    for (const job of jobs) {
+      job?.cancel?.();
+    }
+    process.exit(0);
+  };
 
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('unhandledRejection', (reason) => {
+    logger.error(`Unhandled rejection: ${reason instanceof Error ? reason.message : String(reason)}`);
+  });
+}
 
-var rule2 = new schedule.RecurrenceRule();
-rule2.dayOfWeek = [0, new schedule.Range(0,4)];
-rule2.hour =17;
-rule2.minute = 59;
-
-
-var rule3 = new schedule.RecurrenceRule();
-rule3.dayOfWeek = [0, new schedule.Range(0,4)];
-rule3.hour =19;
-rule3.minute = 59;
-
-
-var rule4 = new schedule.RecurrenceRule();
-rule4.dayOfWeek = [0, new schedule.Range(5,6)];
-rule4.hour =12;
-rule4.minute = 59;
-
-//test.init();
-
-var v0 = schedule.scheduleJob(rule0, function(){
-    console.log('Time for tea!');
-    test.init();
-});
-
-var v1 = schedule.scheduleJob(rule1, function(){
-    //console.log('Time for tea!');
-    test.init();
-
-});
-
-var v2 = schedule.scheduleJob(rule2, function(){
-    //console.log('Time for tea!');
-    test.init();
-
-});
-
-var v3 = schedule.scheduleJob(rule3, function(){
-    //console.log('Time for tea!');
-    test.init();
-});
-
-var v4 = schedule.scheduleJob(rule4, function(){
-    //console.log('Time for tea!');
-    test.init();
-
-});
-
-
-
-
-/*var startTime = new Date(Date.now() + 3000);
-var endTime = new Date(Date.now() + 5000);*/
-//debugger;
-
-// var date = new Date(2017, 02, 04, 10, 17, 0);
-
-
-// var j = schedule.scheduleJob({ start: startTime, end: endTime, rule: '*/1 * * * * *' }, function(){
-//     console.log('Time for tea!');
-//
-// });
-
-// var rule = new schedule.RecurrenceRule();
-// rule.dayOfWeek = [0, new schedule.Range(0,7)];
-// rule.hour =10;
-// rule.minute = 40;
-//
-// var j = schedule.scheduleJob(rule, function(){
-//     console.log('Time for tea!');
-//
-// });
-//
-//
-// var rule = new schedule.RecurrenceRule();
-// var x = new schedule.RecurrenceRule();
-// rule.dayOfWeek = [0, new schedule.Range(0,7)];
-// rule.hour =10;
-// rule.minute = 50;
-//
-// var j = schedule.scheduleJob(rule, function(){
-//     console.log('Time for tea!');
-//
-// }.bind(null,x));
-//
-//
-// x.dayOfWeek = [0, new schedule.Range(0,7)];
-// x.hour =10;
-// x.minute = 52;
-//
+module.exports = { bootstrap };
